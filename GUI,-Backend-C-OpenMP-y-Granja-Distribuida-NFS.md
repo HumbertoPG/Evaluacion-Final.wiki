@@ -1,5 +1,3 @@
-# GUI, Backend C/OpenMP y Granja Distribuida NFS
-
 ## 1. Objetivo de esta wiki
 
 Esta documentación describe cómo se conectan los elementos gráficos de la interfaz con el backend de procesamiento de imágenes y con la granja distribuida.
