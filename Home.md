@@ -3,7 +3,7 @@
 **Autor:** Humberto Perez Galindo  
 **Repositorio:** [Evaluacion-Final](https://github.com/HumbertoPG/Evaluacion-Final)  
 **Materia:** Implementación de redes de área amplia y servicios distribuidos  
-**Proyecto:** Evaluación final TC3003
+**Proyecto:** Evaluación final TC3003  
 
 ---
 
@@ -21,9 +21,9 @@ Para reducir el tiempo total de ejecución, el proyecto implementa una solución
 
 1. **OpenMP** para paralelizar el procesamiento dentro de cada computadora.
 2. **OpenMPI** para lanzar trabajo en tres computadoras conectadas en red local.
-3. **NFS** para compartir las imágenes originales y los resultados finales entre todos los nodos.
+3. **NFS** para compartir las imágenes originales, la asignación de carga y los resultados finales entre todos los nodos.
 4. **SSH** para permitir que `master` ejecute procesos remotamente en los nodos.
-5. **rsync** para sincronizar código, scripts y mover resultados locales hacia la carpeta compartida.
+5. **Symlinks** para crear subconjuntos de 50 imágenes por nodo sin copiar físicamente los archivos BMP.
 
 La granja final utiliza tres equipos. Las **150 imágenes originales**, con peso aproximado de **11 GB**, se almacenan físicamente en `master` dentro de una carpeta NFS. Los nodos `node1` y `node2` montan esa carpeta en la misma ruta:
 
@@ -31,7 +31,7 @@ La granja final utiliza tres equipos. Las **150 imágenes originales**, con peso
 /shared/tc3003
 ```
 
-De esta forma, los tres equipos pueden ver las mismas imágenes originales y los mismos resultados finales sin replicar manualmente una carpeta completa de resultados en cada computadora.
+De esta forma, los tres equipos pueden ver las mismas imágenes originales, las mismas asignaciones y los mismos resultados finales sin replicar manualmente una carpeta completa de resultados en cada computadora.
 
 ---
 
@@ -41,8 +41,8 @@ De esta forma, los tres equipos pueden ver las mismas imágenes originales y los
 
 El sistema tiene dos formas de uso:
 
-- **Modo local con GUI:** el usuario selecciona una carpeta de entrada, carpeta de salida, número de imágenes, kernel, threads y parámetros de costo.
-- **Modo distribuido con OpenMPI + NFS:** `master` lanza un proceso por computadora. Cada proceso ejecuta un worker local que copia desde NFS solo las 50 imágenes asignadas a ese nodo, procesa con OpenMP y publica los resultados finales en NFS.
+- **Modo local con GUI:** el usuario selecciona carpeta de entrada, carpeta de salida, número de imágenes, kernel, threads y parámetros de costo.
+- **Modo distribuido optimizado con OpenMPI + NFS:** `master` genera una asignación balanceada de 50 imágenes por nodo, representada con enlaces simbólicos dentro de `/shared/tc3003/assignments`. Después, `master` lanza un proceso por computadora con OpenMPI. Cada proceso ejecuta el backend C/OpenMP sobre su carpeta asignada y escribe directamente los resultados en `/shared/tc3003/results`.
 
 El backend genera seis salidas por imagen:
 
@@ -65,18 +65,18 @@ El objetivo es demostrar el poder de procesamiento de una granja de tres computa
 
 La granja se ejecutó con tres equipos heterogéneos:
 
-| Nodo | Equipo físico | Procesador / plataforma | Hostname | Usuario SSH | Rol | Prefijo procesado |
-|---|---|---|---|---|---|---|
-| Nodo maestro | Dell G7 7790 | Intel Core i5 de 9ª generación | `master` | `humbertopg` | Lanza OpenMPI, exporta NFS y procesa | `A` |
-| Nodo 1 | Dell Inspiron 15 3535 | AMD Ryzen | `node1` | `humbertopg` | Worker | `B` |
-| Nodo 2 | MacBook Pro M2 Pro | Apple Silicon M2 Pro con Ubuntu en VM | `node2` / `VM-Ubuntu-MacOs` | `humbertopg` | Worker | `C` |
+| Nodo | Equipo físico | Procesador / plataforma | Hostname | Usuario SSH | Rol |
+|---|---|---|---|---|---|
+| Nodo maestro | Dell G7 7790 | Intel Core i5 de 9ª generación | `master` | `humbertopg` | Lanza OpenMPI, exporta NFS y procesa |
+| Nodo 1 | Dell Inspiron 15 3535 | AMD Ryzen | `node1` | `humbertopg` | Worker |
+| Nodo 2 | MacBook Pro M2 Pro | Apple Silicon M2 Pro con Ubuntu en VM | `node2` / `VM-Ubuntu-MacOs` | `humbertopg` | Worker |
 
-La distribución de trabajo final fue:
+La versión optimizada ya no depende de que una computadora procese necesariamente las imágenes con prefijo `A`, `B` o `C`. En su lugar, `master` genera una asignación balanceada por tamaño de archivo:
 
 ```text
-master -> A1.bmp ... A50.bmp
-node1  -> B1.bmp ... B50.bmp
-node2  -> C1.bmp ... C50.bmp
+/shared/tc3003/assignments/master -> 50 symlinks
+/shared/tc3003/assignments/node1  -> 50 symlinks
+/shared/tc3003/assignments/node2  -> 50 symlinks
 ```
 
 Cada nodo procesa 50 imágenes y genera 300 resultados. En total:
@@ -111,14 +111,13 @@ Evaluacion-Final/
 │   ├── image_transform.c            # Transformaciones con OpenMP
 │   ├── image_transform.h
 │   └── image_pipeline               # Ejecutable generado localmente
-├── cluster_worker_nfs.sh            # Worker distribuido usando NFS
-├── cluster_input/                   # 50 imágenes temporales copiadas desde NFS
-├── cluster_output/                  # 300 resultados locales generados por el nodo
+├── assign_balanced_50.py            # Genera asignación balanceada por tamaño
+├── cluster_worker_nfs_fast.sh       # Worker distribuido optimizado con NFS
 ├── logs/                            # Logs locales del nodo
 └── output_gui/                      # Salidas de prueba desde la GUI
 ```
 
-Aunque el código está en `/opt`, las imágenes y resultados compartidos viven en NFS.
+Aunque el código está en `/opt`, las imágenes, asignaciones y resultados compartidos viven en NFS.
 
 ---
 
@@ -140,17 +139,22 @@ La estructura compartida queda así:
 
 ```text
 /shared/tc3003/
-├── images/      # 150 imágenes BMP originales, aproximadamente 11 GB
-├── results/     # 900 resultados finales, visibles desde los 3 equipos
-└── logs/        # Logs compartidos por nodo
+├── images/          # 150 imágenes BMP originales, aproximadamente 11 GB
+├── assignments/     # Symlinks balanceados: 50 para master, 50 para node1, 50 para node2
+│   ├── master/
+│   ├── node1/
+│   └── node2/
+├── results/         # 900 resultados finales, visibles desde los 3 equipos
+└── logs/            # Logs compartidos por nodo
 ```
 
 Las rutas de trabajo son:
 
 ```text
-/shared/tc3003/images   -> entrada compartida
-/shared/tc3003/results  -> salida final compartida
-/shared/tc3003/logs     -> evidencia de ejecución
+/shared/tc3003/images       -> entrada compartida
+/shared/tc3003/assignments  -> asignación balanceada de 50 imágenes por nodo
+/shared/tc3003/results      -> salida final compartida
+/shared/tc3003/logs         -> evidencia de ejecución
 ```
 
 ---
@@ -162,9 +166,10 @@ Las rutas de trabajo son:
 | Backend | C | Procesamiento de BMP de 24 bits |
 | Paralelización local | OpenMP | Paralelizar recorridos de píxeles dentro de cada máquina |
 | Distribución | OpenMPI | Lanzar un proceso por computadora |
-| Carpeta compartida | NFS | Compartir imágenes originales y resultados finales |
+| Carpeta compartida | NFS | Compartir imágenes originales, asignaciones y resultados finales |
+| Asignación de carga | Python + symlinks | Balancear 50 imágenes por nodo sin copiar físicamente los BMP |
 | Ejecución remota | SSH | Permitir que `master` ejecute comandos en los nodos |
-| Sincronización auxiliar | rsync | Copiar código, scripts y resultados locales hacia NFS |
+| Sincronización auxiliar | rsync | Copiar código y scripts entre máquinas |
 | Interfaz gráfica | Python 3 + Tkinter | Configuración visual, progreso, ETA, métricas y costos |
 | Compilación | GCC + Make | Construcción del ejecutable `image_pipeline` |
 
@@ -231,16 +236,23 @@ make
 
 Cada equipo compila su propio ejecutable para evitar problemas de arquitectura entre Intel, AMD Ryzen y Apple Silicon/VM.
 
-El backend acepta argumentos por terminal:
+En modo distribuido optimizado, cada nodo recibe como entrada una carpeta de symlinks de NFS:
 
 ```bash
 ./image_processor/image_pipeline \
-  --input ./cluster_input/master \
-  --output ./cluster_output \
+  --input /shared/tc3003/assignments/master \
+  --output /shared/tc3003/results \
   --kernel 55 \
   --threads 8 \
   --max-images 50 \
   --transforms gray,mirror_h_color,mirror_v_color,mirror_h_gray,mirror_v_gray,blur_color
+```
+
+En `node1` y `node2`, la carpeta de entrada cambia a:
+
+```text
+/shared/tc3003/assignments/node1
+/shared/tc3003/assignments/node2
 ```
 
 Internamente, `main.c` configura el número de threads mediante:
@@ -279,7 +291,7 @@ La interfaz permite:
 - Mostrar comparación de costos locales contra AWS.
 - Mostrar un submenú con el autor del proyecto.
 
-En el modo distribuido usado para la demostración final, la ejecución se realiza desde terminal con OpenMPI y el script `cluster_worker_nfs.sh`.
+En el modo distribuido usado para la demostración final, la ejecución se realiza desde terminal con OpenMPI y el script `cluster_worker_nfs_fast.sh`.
 
 ---
 
@@ -292,23 +304,24 @@ Usuario
   │       │
   │       └── GUI ejecuta image_processor/image_pipeline
   │
-  └── Modo distribuido:
+  └── Modo distribuido optimizado:
           │
+          ├── NFS expone /shared/tc3003/images con las 150 imágenes
+          ├── master genera una asignación balanceada de 50 imágenes por nodo
+          ├── La asignación se guarda como symlinks relativos en /shared/tc3003/assignments
           ├── master ejecuta mpirun
           ├── OpenMPI lanza un proceso en master
           ├── OpenMPI lanza un proceso en node1
           └── OpenMPI lanza un proceso en node2
                   │
-                  └── Cada nodo ejecuta cluster_worker_nfs.sh
+                  └── Cada nodo ejecuta cluster_worker_nfs_fast.sh
                           │
-                          ├── Lee /shared/tc3003/images por NFS
-                          ├── Copia solo sus 50 imágenes a cluster_input local
-                          ├── Procesa localmente con image_pipeline + OpenMP
-                          ├── Genera 300 resultados en cluster_output local
-                          └── Publica sus resultados en /shared/tc3003/results
+                          ├── Lee solo su carpeta de symlinks asignada
+                          ├── Procesa 50 imágenes con image_pipeline + OpenMP
+                          └── Escribe directamente sus 300 resultados en /shared/tc3003/results
 ```
 
-El procesamiento intensivo ocurre en disco local para evitar que NFS se vuelva un cuello de botella durante los filtros. NFS se usa como mecanismo de entrada compartida y publicación final de resultados.
+La optimización consiste en eliminar copias físicas intermedias de las imágenes. En lugar de copiar varios gigabytes hacia cada nodo, se crean enlaces simbólicos dentro de NFS. Así cada worker ve una carpeta con 50 entradas, pero los archivos originales siguen viviendo en `/shared/tc3003/images`.
 
 ---
 
@@ -427,7 +440,7 @@ Si los archivos creados en un nodo se ven en los demás, NFS quedó funcionando.
 
 ---
 
-## Distribución de imágenes con NFS
+## Asignación balanceada de imágenes
 
 Las 150 imágenes originales se encuentran en:
 
@@ -435,83 +448,113 @@ Las 150 imágenes originales se encuentran en:
 /shared/tc3003/images
 ```
 
-Desde cualquier nodo debe verse:
+La asignación optimizada se genera con:
 
 ```bash
-find /shared/tc3003/images -maxdepth 1 -type f -iname '*.bmp' | wc -l
+cd /opt/tc3003/Evaluacion-Final
+python3 assign_balanced_50.py
 ```
 
-Resultado esperado:
+El script ordena las imágenes por tamaño de archivo y las reparte entre los tres nodos manteniendo 50 imágenes por computadora. Esto evita depender de los prefijos `A`, `B` y `C`, y ayuda a que los nodos reciban cargas más equilibradas.
+
+La asignación se crea con symlinks relativos. Esto es importante porque los enlaces deben funcionar desde `master`, `node1` y `node2`. Por ejemplo, un enlace dentro de:
 
 ```text
-150
+/shared/tc3003/assignments/master/A1.bmp
 ```
 
-Además, la distribución por prefijo debe ser:
+apunta de forma relativa a:
 
 ```text
-A*.bmp -> 50 imágenes
-B*.bmp -> 50 imágenes
-C*.bmp -> 50 imágenes
+../../images/A1.bmp
 ```
 
-Verificación distribuida:
+Así, cualquier nodo que monte `/shared/tc3003` puede resolver correctamente el archivo original.
+
+Verificación:
 
 ```bash
-mpirun --hostfile /opt/tc3003/hosts.openmpi -np 3 bash -lc '
-HOST="$(hostname -s)"
-COUNT="$(find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l)"
-A="$(find /shared/tc3003/images -maxdepth 1 -type f -iname "A*.bmp" | wc -l)"
-B="$(find /shared/tc3003/images -maxdepth 1 -type f -iname "B*.bmp" | wc -l)"
-C="$(find /shared/tc3003/images -maxdepth 1 -type f -iname "C*.bmp" | wc -l)"
-echo "$HOST total=$COUNT A=$A B=$B C=$C"
-'
+for h in master node1 node2; do
+  echo "=== $h ==="
+  ssh "$h" '
+    echo -n "originales: "
+    find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l
+
+    echo -n "asignadas master: "
+    find -L /shared/tc3003/assignments/master -maxdepth 1 -type f -iname "*.bmp" | wc -l
+
+    echo -n "asignadas node1: "
+    find -L /shared/tc3003/assignments/node1 -maxdepth 1 -type f -iname "*.bmp" | wc -l
+
+    echo -n "asignadas node2: "
+    find -L /shared/tc3003/assignments/node2 -maxdepth 1 -type f -iname "*.bmp" | wc -l
+
+    echo -n "resultados: "
+    find /shared/tc3003/results -maxdepth 1 -type f -iname "*.bmp" 2>/dev/null | wc -l
+  '
+done
 ```
 
-Salida esperada:
+Resultado esperado antes de procesar:
 
 ```text
-master total=150 A=50 B=50 C=50
-node1 total=150 A=50 B=50 C=50
-VM-Ubuntu-MacOs total=150 A=50 B=50 C=50
+=== master ===
+originales: 150
+asignadas master: 50
+asignadas node1: 50
+asignadas node2: 50
+resultados: 0
+
+=== node1 ===
+originales: 150
+asignadas master: 50
+asignadas node1: 50
+asignadas node2: 50
+resultados: 0
+
+=== node2 ===
+originales: 150
+asignadas master: 50
+asignadas node1: 50
+asignadas node2: 50
+resultados: 0
 ```
 
 ---
 
-## Ejecución distribuida con NFS
+## Ejecución distribuida optimizada
 
 La ejecución final se realiza desde `master`:
 
 ```bash
 cd /opt/tc3003/Evaluacion-Final
 
+rm -rf /shared/tc3003/results /shared/tc3003/logs
+mkdir -p /shared/tc3003/results /shared/tc3003/logs
+
+python3 assign_balanced_50.py
+
 THREADS=8 KERNEL=55 mpirun --hostfile /opt/tc3003/hosts.openmpi -np 3 \
   -x THREADS -x KERNEL \
-  bash -lc '/opt/tc3003/Evaluacion-Final/cluster_worker_nfs.sh'
+  bash -lc '/opt/tc3003/Evaluacion-Final/cluster_worker_nfs_fast.sh'
 ```
 
-Cada nodo imprime su información de ejecución:
+Cada nodo imprime información similar a:
 
 ```text
 NODE=master
 NODE_ID=master
 RANK=0
 SIZE=3
-EXPECTED_PREFIX=A
 THREADS=8
 KERNEL=55
-SHARED_IMAGES=/shared/tc3003/images
-LOCAL_INPUT=/opt/tc3003/Evaluacion-Final/cluster_input/master
-LOCAL_OUTPUT=/opt/tc3003/Evaluacion-Final/cluster_output
-SHARED_RESULTS=/shared/tc3003/results
-TOTAL_IMAGES_AVAILABLE=150
-A_IMAGES=50
-B_IMAGES=50
-C_IMAGES=50
+INPUT=/shared/tc3003/assignments/master
+OUTPUT=/shared/tc3003/results
 ASSIGNED_IMAGES=50
+START=...
 ```
 
-El mismo patrón aparece para `node1` y `VM-Ubuntu-MacOs`, cambiando el prefijo esperado a `B` y `C`.
+El mismo patrón aparece para `node1` y `node2`, cambiando la carpeta de entrada asignada.
 
 ---
 
@@ -549,6 +592,12 @@ HOST="$(hostname -s)"
 echo "=== $HOST ==="
 echo -n "imagenes originales: "
 find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l
+echo -n "asignadas master: "
+find -L /shared/tc3003/assignments/master -maxdepth 1 -type f -iname "*.bmp" | wc -l
+echo -n "asignadas node1: "
+find -L /shared/tc3003/assignments/node1 -maxdepth 1 -type f -iname "*.bmp" | wc -l
+echo -n "asignadas node2: "
+find -L /shared/tc3003/assignments/node2 -maxdepth 1 -type f -iname "*.bmp" | wc -l
 echo -n "resultados finales: "
 find /shared/tc3003/results -maxdepth 1 -type f -iname "*.bmp" | wc -l
 '
@@ -558,6 +607,9 @@ Resultado esperado en cada nodo:
 
 ```text
 imagenes originales: 150
+asignadas master: 50
+asignadas node1: 50
+asignadas node2: 50
 resultados finales: 900
 ```
 
@@ -565,7 +617,7 @@ resultados finales: 900
 
 ## Métricas experimentales
 
-La última ejecución distribuida completa disponible generó las siguientes métricas. Si se vuelve a correr la versión final con NFS, estos valores se deben actualizar con los logs nuevos de `cluster_worker_nfs.sh`.
+La última ejecución distribuida completa disponible generó las siguientes métricas. Si se vuelve a correr la versión final optimizada con `cluster_worker_nfs_fast.sh`, estos valores se deben actualizar con los logs nuevos.
 
 | Nodo | Archivos generados | Píxeles procesados | Bytes procesados | Tiempo |
 |---|---:|---:|---:|---:|
@@ -590,19 +642,24 @@ El tiempo distribuido usado es el tiempo del nodo más lento, no la suma de los 
 
 ## Análisis de rendimiento
 
-La ejecución confirma que la granja funciona como un sistema distribuido: tres equipos trabajan en paralelo sobre subconjuntos diferentes de imágenes. `node1` y `node2` terminaron antes que `master`, mientras que `master` fue el nodo más lento con `135.686886 s`.
+La arquitectura final elimina dos costos importantes del flujo anterior:
 
-El desbalance puede deberse a varios factores:
+1. Ya no se copian físicamente las 50 imágenes asignadas a cada nodo.
+2. Ya no se hace una etapa final de recolección o replicación de resultados.
+
+El uso de NFS permite que todos los nodos vean las 150 imágenes originales y los 900 resultados finales. El uso de symlinks permite que cada nodo reciba exactamente 50 imágenes sin duplicar datos. La asignación balanceada por tamaño ayuda a repartir archivos pesados entre los nodos, en lugar de depender estrictamente de los prefijos `A`, `B` y `C`.
+
+El rendimiento final depende de:
 
 - Diferencias de CPU entre Intel, AMD Ryzen y Apple Silicon/VM.
 - Diferencias entre ejecución nativa y ejecución en máquina virtual.
+- Velocidad de red y switch.
+- Velocidad de lectura/escritura sobre NFS.
 - Carga del sistema operativo durante la prueba.
-- Velocidad de disco local.
 - Temperatura o limitaciones de energía del equipo.
-- Costo de lectura y escritura de imágenes grandes.
-- Costo de copiar resultados finales hacia NFS.
+- Tamaño real de cada imagen BMP.
 
-La decisión de copiar las 50 imágenes asignadas desde NFS hacia `cluster_input` local antes de procesar evita que el backend lea repetidamente desde la red mientras aplica filtros. Esto reduce la dependencia de NFS durante la parte intensiva en CPU.
+Aunque NFS introduce acceso por red, el flujo optimizado reduce movimientos innecesarios de datos. En lugar de copiar 11 GB de originales a todas las máquinas o replicar los resultados finales, todos los nodos trabajan sobre una vista compartida y escriben en una única salida final.
 
 ---
 
@@ -775,15 +832,16 @@ Subir estas imágenes a la carpeta `images/` de la wiki:
 ```text
 images/01_mpi_hostname.png
 images/02_nfs_images.png
-images/03_ejecucion_distribuida_nfs.png
-images/04_resultados_nfs_900.png
-images/05_metricas_distribuidas.png
-images/06_gui_principal.png
-images/07_gui_metricas.png
-images/08_gui_costos.png
-images/09_htop_master.png
-images/10_htop_node1.png
-images/11_htop_node2.png
+images/03_assignments_balanced.png
+images/04_ejecucion_distribuida_fast.png
+images/05_resultados_nfs_900.png
+images/06_metricas_distribuidas.png
+images/07_gui_principal.png
+images/08_gui_metricas.png
+images/09_gui_costos.png
+images/10_htop_master.png
+images/11_htop_node1.png
+images/12_htop_node2.png
 ```
 
 Comandos para capturas:
@@ -793,20 +851,32 @@ mpirun --hostfile /opt/tc3003/hosts.openmpi -np 3 hostname
 ```
 
 ```bash
-mpirun --hostfile /opt/tc3003/hosts.openmpi -np 3 bash -lc '
-HOST="$(hostname -s)"
-COUNT="$(find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l)"
-A="$(find /shared/tc3003/images -maxdepth 1 -type f -iname "A*.bmp" | wc -l)"
-B="$(find /shared/tc3003/images -maxdepth 1 -type f -iname "B*.bmp" | wc -l)"
-C="$(find /shared/tc3003/images -maxdepth 1 -type f -iname "C*.bmp" | wc -l)"
-echo "$HOST total=$COUNT A=$A B=$B C=$C"
-'
+find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l
+du -sh /shared/tc3003/images
+```
+
+```bash
+python3 /opt/tc3003/Evaluacion-Final/assign_balanced_50.py
+
+for h in master node1 node2; do
+  echo "=== $h ==="
+  ssh "$h" '
+    echo -n "originales: "
+    find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l
+    echo -n "asignadas master: "
+    find -L /shared/tc3003/assignments/master -maxdepth 1 -type f -iname "*.bmp" | wc -l
+    echo -n "asignadas node1: "
+    find -L /shared/tc3003/assignments/node1 -maxdepth 1 -type f -iname "*.bmp" | wc -l
+    echo -n "asignadas node2: "
+    find -L /shared/tc3003/assignments/node2 -maxdepth 1 -type f -iname "*.bmp" | wc -l
+  '
+done
 ```
 
 ```bash
 THREADS=8 KERNEL=55 mpirun --hostfile /opt/tc3003/hosts.openmpi -np 3 \
   -x THREADS -x KERNEL \
-  bash -lc '/opt/tc3003/Evaluacion-Final/cluster_worker_nfs.sh'
+  bash -lc '/opt/tc3003/Evaluacion-Final/cluster_worker_nfs_fast.sh'
 ```
 
 ```bash
@@ -815,6 +885,12 @@ HOST="$(hostname -s)"
 echo "=== $HOST ==="
 echo -n "imagenes originales: "
 find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l
+echo -n "asignadas master: "
+find -L /shared/tc3003/assignments/master -maxdepth 1 -type f -iname "*.bmp" | wc -l
+echo -n "asignadas node1: "
+find -L /shared/tc3003/assignments/node1 -maxdepth 1 -type f -iname "*.bmp" | wc -l
+echo -n "asignadas node2: "
+find -L /shared/tc3003/assignments/node2 -maxdepth 1 -type f -iname "*.bmp" | wc -l
 echo -n "resultados finales: "
 find /shared/tc3003/results -maxdepth 1 -type f -iname "*.bmp" | wc -l
 '
@@ -827,12 +903,13 @@ find /shared/tc3003/results -maxdepth 1 -type f -iname "*.bmp" | wc -l
 | Problema | Causa | Solución |
 |---|---|---|
 | Un nodo se quedaba sin espacio al copiar las 150 imágenes completas localmente | Las imágenes BMP pesan aproximadamente 11 GB y los resultados pueden crecer mucho porque cada imagen genera seis salidas | Se migró a NFS: las imágenes originales viven en `master` y todos los nodos las ven en `/shared/tc3003/images` |
-| Era necesario que todos los equipos vieran los resultados finales | Si cada nodo escribe solo en su disco local, cada computadora ve únicamente sus 300 salidas | Se agregó `/shared/tc3003/results` por NFS para que los 900 resultados sean visibles desde los tres equipos |
+| Era necesario que todos los equipos vieran los resultados finales | Si cada nodo escribe solo en su disco local, cada computadora ve únicamente sus 300 salidas | Se usa `/shared/tc3003/results` por NFS para que los 900 resultados sean visibles desde los tres equipos |
+| Copiar las 50 imágenes a disco local agregaba tiempo y uso de espacio | Cada nodo debía mover varios GB antes de procesar | Se reemplazó la copia por symlinks en `/shared/tc3003/assignments` |
+| Los symlinks absolutos no funcionaban en los nodos | Apuntaban a `/srv/tc3003_nfs`, ruta que solo existe físicamente en `master` | Se cambiaron a symlinks relativos, por ejemplo `../../images/A1.bmp` |
 | El proyecto tuvo que moverse a `/opt` | La ruta en `home` no era la más conveniente para la estructura final de ejecución | Se estandarizó la ruta `/opt/tc3003/Evaluacion-Final` en las tres computadoras |
 | Diferencias de arquitectura entre máquinas | El ejecutable compilado en una arquitectura puede no servir en otra | Cada equipo compila localmente `image_processor/image_pipeline` con `make clean && make` |
 | SSH puede pedir contraseña y romper la ejecución MPI | OpenMPI necesita entrar automáticamente a los nodos | Se configuró `~/.ssh/config` y `ssh-copy-id` desde `master` hacia cada nodo |
-| `cp -p` falló al copiar desde NFS o hacia discos locales | Algunos sistemas de archivos no soportan preservar permisos/dueños/timestamps en esa operación | Se quitó `-p` y se usó copia simple para los BMP; en `rsync` se evita preservar dueño, grupo y permisos |
-| Desbalance de tiempos entre nodos | Los equipos no tienen exactamente el mismo rendimiento | Las métricas distribuidas usan el tiempo del nodo más lento como tiempo real del sistema |
+| Desbalance de tiempos entre nodos | Los equipos no tienen exactamente el mismo rendimiento | Se agregó asignación balanceada por tamaño de archivo y las métricas usan el tiempo del nodo más lento como tiempo real del sistema |
 
 ---
 
@@ -840,7 +917,9 @@ find /shared/tc3003/results -maxdepth 1 -type f -iname "*.bmp" | wc -l
 
 El proyecto logró transformar un procesador local de imágenes BMP en una granja distribuida funcional de tres computadoras. El backend en C usa OpenMP para paralelizar recorridos de píxeles dentro de cada equipo, mientras que OpenMPI permite lanzar un proceso por computadora desde `master`.
 
-La arquitectura final usa NFS para compartir las 150 imágenes originales y los 900 resultados finales. Esta decisión permite que los tres equipos vean la misma entrada y la misma salida final mediante `/shared/tc3003`, mientras que el procesamiento intensivo se mantiene local en cada nodo mediante `cluster_input` y `cluster_output`.
+La arquitectura final usa NFS para compartir las 150 imágenes originales, las asignaciones de carga y los 900 resultados finales. Esta decisión permite que los tres equipos vean la misma entrada y la misma salida final mediante `/shared/tc3003`.
+
+La optimización final reemplaza la copia física de imágenes por symlinks relativos. Así, cada nodo ve una carpeta de 50 imágenes asignadas sin duplicar los archivos originales. Además, la asignación balanceada por tamaño de archivo evita depender de los prefijos `A`, `B` y `C`, ayudando a distribuir mejor la carga entre equipos heterogéneos.
 
 La ejecución final produce 900 archivos BMP, correspondientes a 150 imágenes de entrada y 6 transformaciones por imagen. Las métricas obtenidas se expresan en notación científica, considerando como tiempo distribuido el tiempo del nodo más lento.
 
