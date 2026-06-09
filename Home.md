@@ -297,29 +297,7 @@ En el modo distribuido usado para la demostración final, la ejecución se reali
 
 ## Flujo de datos completo
 
-```text
-Usuario
-  │
-  ├── Modo local: configura la GUI en Python/Tkinter
-  │       │
-  │       └── GUI ejecuta image_processor/image_pipeline
-  │
-  └── Modo distribuido optimizado:
-          │
-          ├── NFS expone /shared/tc3003/images con las 150 imágenes
-          ├── master genera una asignación balanceada de 50 imágenes por nodo
-          ├── La asignación se guarda como symlinks relativos en /shared/tc3003/assignments
-          ├── master ejecuta mpirun
-          ├── OpenMPI lanza un proceso en master
-          ├── OpenMPI lanza un proceso en node1
-          └── OpenMPI lanza un proceso en node2
-                  │
-                  └── Cada nodo ejecuta cluster_worker_nfs_fast.sh
-                          │
-                          ├── Lee solo su carpeta de symlinks asignada
-                          ├── Procesa 50 imágenes con image_pipeline + OpenMP
-                          └── Escribe directamente sus 300 resultados en /shared/tc3003/results
-```
+<img width="1491" height="1055" alt="ChatGPT Image Jun 9, 2026 at 12_59_52 PM" src="https://github.com/user-attachments/assets/8a46f221-0ba6-490e-9cc5-91f71141b98f" />
 
 La optimización consiste en eliminar copias físicas intermedias de las imágenes. En lugar de copiar varios gigabytes hacia cada nodo, se crean enlaces simbólicos dentro de NFS. Así cada worker ve una carpeta con 50 entradas, pero los archivos originales siguen viviendo en `/shared/tc3003/images`.
 
