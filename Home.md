@@ -652,42 +652,36 @@ La práctica pide comparar el costo de operación anual del sistema distribuido 
 | Horas por día | 8 |
 | Días por semana | 5 |
 | Semanas por año | 52 |
-| Horas anuales | 2,080 h |
-| Número de equipos | 3 |
+| Horas anuales | `2,080 h` |
+| Número de equipos | `3` |
 | Tarifa eléctrica estimada | `$3.50 MXN/kWh` |
-| Potencia estimada total | `0.575 kW` |
-| Tipo de cambio usado | `$17.4755 MXN/USD` |
+| Potencia estimada total | `0.341 kW` |
+| Tipo de cambio usado | `$17.4453 MXN/USD` |
 
-La potencia total estimada se modeló así:
+### Hardware real utilizado
 
-| Equipo de referencia | Potencia usada para cálculo |
+| Rol | Equipo utilizado | Procesador / arquitectura | Hostname | Usuario | Función |
+|---|---|---|---|---|---|
+| Nodo maestro | Dell G7 7790 | Intel Core i5 de 9ª generación | `master` | `humbertopg` | Lanza OpenMPI, exporta NFS y también procesa |
+| Nodo 1 | Dell Inspiron 15 3535 | AMD Ryzen | `node1` | `humbertopg` | Worker |
+| Nodo 2 | MacBook Pro M2 Pro | Apple Silicon M2 Pro con Ubuntu en VM | `node2` / `VM-Ubuntu-MacOs` | `humbertopg` | Worker |
+
+La potencia total se estimó con base en los adaptadores de corriente de los equipos, no como consumo medido exacto. El consumo real puede variar por carga de CPU, ventilación, batería, virtualización, almacenamiento y sistema operativo.
+
+| Equipo | Potencia usada para cálculo |
 |---|---:|
-| Lenovo ThinkStation P3 Tiny | 160 W |
-| Lanix Titan Mini | 65 W |
-| Computadora gamer / workstation de escritorio | 350 W |
-| **Total** | **575 W = 0.575 kW** |
-
-La potencia no representa necesariamente el consumo máximo de las fuentes de poder; se usa como estimación de carga durante procesamiento sostenido. El consumo real puede variar por CPU, GPU, almacenamiento, ventilación, sistema operativo y carga de trabajo.
-
-### Hardware local de referencia
-
-Para actualizar el presupuesto se tomaron precios de equipos actuales en México que representan tres perfiles similares a los usados como referencia en la práctica: estación compacta Lenovo, mini PC Lanix y computadora de escritorio tipo gamer/workstation.
-
-| Equipo | Precio usado |
-|---|---:|
-| Lenovo ThinkStation P3 Tiny | `$38,235 MXN` |
-| Lanix Titan Mini i5-13600H, 8GB RAM, 512GB SSD | `$12,939 MXN` |
-| Computadora gamer/workstation DDTech con RTX 5060, Ryzen 7, 16GB RAM, 1TB SSD | `$21,999 MXN` |
-| **Total hardware** | **`$73,173 MXN`** |
+| Dell G7 7790 | `180 W` |
+| Dell Inspiron 15 3535 | `65 W` |
+| MacBook Pro M2 Pro con Ubuntu en VM | `96 W` |
+| **Total** | **`341 W = 0.341 kW`** |
 
 ### Costo eléctrico anual
 
 ```text
-Potencia total = 0.575 kW
+Potencia total = 0.341 kW
 Horas anuales = 2,080 h
-Consumo anual = 0.575 × 2,080 = 1,196 kWh
-Costo eléctrico = 1,196 × $3.50 = $4,186.00 MXN/año
-```
+Consumo anual = 0.341 × 2,080 = 709.28 kWh
+Costo eléctrico = 709.28 × $3.50 = $2,482.48 MXN/año
 
 ### Mano de obra
 
