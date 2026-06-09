@@ -297,7 +297,7 @@ En el modo distribuido usado para la demostración final, la ejecución se reali
 
 ## Flujo de datos completo
 
-<img width="1491" height="1055" alt="ChatGPT Image Jun 9, 2026 at 12_59_52 PM" src="https://github.com/user-attachments/assets/8a46f221-0ba6-490e-9cc5-91f71141b98f" />
+<img alt="ChatGPT Image Jun 9, 2026 at 12_59_52 PM" src="https://github.com/user-attachments/assets/8a46f221-0ba6-490e-9cc5-91f71141b98f" />
 
 La optimización consiste en eliminar copias físicas intermedias de las imágenes. En lugar de copiar varios gigabytes hacia cada nodo, se crean enlaces simbólicos dentro de NFS. Así cada worker ve una carpeta con 50 entradas, pero los archivos originales siguen viviendo en `/shared/tc3003/images`.
 
