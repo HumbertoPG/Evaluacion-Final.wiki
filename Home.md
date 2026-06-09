@@ -682,7 +682,7 @@ Potencia total = 0.341 kW
 Horas anuales = 2,080 h
 Consumo anual = 0.341 × 2,080 = 709.28 kWh
 Costo eléctrico = 709.28 × $3.50 = $2,482.48 MXN/año
-
+```
 ### Mano de obra
 
 Se considera una persona responsable de configurar, mantener, monitorear y documentar el sistema. Para estimar ese costo se usa un salario promedio mensual de ingeniería en sistemas en México:
