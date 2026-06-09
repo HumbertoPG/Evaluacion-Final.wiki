@@ -783,102 +783,22 @@ Por ello, AWS conviene cuando se busca elasticidad inmediata y pago por uso. La 
 
 ### Video demostrativo
 
-Pendiente:
-
 ```text
 <insertar enlace de video demostrativo>
 ```
 
 ### Presentación
 
-Pendiente:
-
 ```text
 <insertar enlace de presentación>
 ```
-
-### Capturas recomendadas para esta wiki
-
-Subir estas imágenes a la carpeta `images/` de la wiki:
-
-```text
-images/01_mpi_hostname.png
-images/02_nfs_images.png
-images/03_assignments_balanced.png
-images/04_ejecucion_distribuida_fast.png
-images/05_resultados_nfs_900.png
-images/06_metricas_distribuidas.png
-images/07_gui_principal.png
-images/08_gui_metricas.png
-images/09_gui_costos.png
-images/10_htop_master.png
-images/11_htop_node1.png
-images/12_htop_node2.png
-```
-
-Comandos para capturas:
-
-```bash
-mpirun --hostfile /opt/tc3003/hosts.openmpi -np 3 hostname
-```
-
-```bash
-find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l
-du -sh /shared/tc3003/images
-```
-
-```bash
-python3 /opt/tc3003/Evaluacion-Final/assign_balanced_50.py
-
-for h in master node1 node2; do
-  echo "=== $h ==="
-  ssh "$h" '
-    echo -n "originales: "
-    find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l
-    echo -n "asignadas master: "
-    find -L /shared/tc3003/assignments/master -maxdepth 1 -type f -iname "*.bmp" | wc -l
-    echo -n "asignadas node1: "
-    find -L /shared/tc3003/assignments/node1 -maxdepth 1 -type f -iname "*.bmp" | wc -l
-    echo -n "asignadas node2: "
-    find -L /shared/tc3003/assignments/node2 -maxdepth 1 -type f -iname "*.bmp" | wc -l
-  '
-done
-```
-
-```bash
-THREADS=8 KERNEL=55 mpirun --hostfile /opt/tc3003/hosts.openmpi -np 3 \
-  -x THREADS -x KERNEL \
-  bash -lc '/opt/tc3003/Evaluacion-Final/cluster_worker_nfs_fast.sh'
-```
-
-```bash
-mpirun --hostfile /opt/tc3003/hosts.openmpi -np 3 bash -lc '
-HOST="$(hostname -s)"
-echo "=== $HOST ==="
-echo -n "imagenes originales: "
-find /shared/tc3003/images -maxdepth 1 -type f -iname "*.bmp" | wc -l
-echo -n "asignadas master: "
-find -L /shared/tc3003/assignments/master -maxdepth 1 -type f -iname "*.bmp" | wc -l
-echo -n "asignadas node1: "
-find -L /shared/tc3003/assignments/node1 -maxdepth 1 -type f -iname "*.bmp" | wc -l
-echo -n "asignadas node2: "
-find -L /shared/tc3003/assignments/node2 -maxdepth 1 -type f -iname "*.bmp" | wc -l
-echo -n "resultados finales: "
-find /shared/tc3003/results -maxdepth 1 -type f -iname "*.bmp" | wc -l
-'
-```
-
----
 
 ## Problemas encontrados y soluciones
 
 | Problema | Causa | Solución |
 |---|---|---|
-| Un nodo se quedaba sin espacio al copiar las 150 imágenes completas localmente | Las imágenes BMP pesan aproximadamente 11 GB y los resultados pueden crecer mucho porque cada imagen genera seis salidas | Se migró a NFS: las imágenes originales viven en `master` y todos los nodos las ven en `/shared/tc3003/images` |
 | Era necesario que todos los equipos vieran los resultados finales | Si cada nodo escribe solo en su disco local, cada computadora ve únicamente sus 300 salidas | Se usa `/shared/tc3003/results` por NFS para que los 900 resultados sean visibles desde los tres equipos |
 | Copiar las 50 imágenes a disco local agregaba tiempo y uso de espacio | Cada nodo debía mover varios GB antes de procesar | Se reemplazó la copia por symlinks en `/shared/tc3003/assignments` |
-| Los symlinks absolutos no funcionaban en los nodos | Apuntaban a `/srv/tc3003_nfs`, ruta que solo existe físicamente en `master` | Se cambiaron a symlinks relativos, por ejemplo `../../images/A1.bmp` |
-| El proyecto tuvo que moverse a `/opt` | La ruta en `home` no era la más conveniente para la estructura final de ejecución | Se estandarizó la ruta `/opt/tc3003/Evaluacion-Final` en las tres computadoras |
 | Diferencias de arquitectura entre máquinas | El ejecutable compilado en una arquitectura puede no servir en otra | Cada equipo compila localmente `image_processor/image_pipeline` con `make clean && make` |
 | SSH puede pedir contraseña y romper la ejecución MPI | OpenMPI necesita entrar automáticamente a los nodos | Se configuró `~/.ssh/config` y `ssh-copy-id` desde `master` hacia cada nodo |
 | Desbalance de tiempos entre nodos | Los equipos no tienen exactamente el mismo rendimiento | Se agregó asignación balanceada por tamaño de archivo y las métricas usan el tiempo del nodo más lento como tiempo real del sistema |
