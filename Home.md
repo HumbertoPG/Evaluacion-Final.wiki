@@ -784,13 +784,13 @@ Por ello, AWS conviene cuando se busca elasticidad inmediata y pago por uso. La 
 ### Video demostrativo
 
 ```text
-<insertar enlace de video demostrativo>
+https://youtu.be/jNTzkAOG9Tc
 ```
 
 ### Presentación
 
 ```text
-<insertar enlace de presentación>
+https://canva.link/pcpaohp7nixb166
 ```
 
 ## Problemas encontrados y soluciones
